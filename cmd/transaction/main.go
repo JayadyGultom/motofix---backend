@@ -44,32 +44,8 @@ func main() {
 
 	db := database.Connect(cfg.DSN())
 	defer db.Close()
-	database.Migrate(db, schema)
-	
-	// Seed data
-	var count int
-	db.QueryRow("SELECT COUNT(*) FROM transactions").Scan(&count)
-	if count == 0 {
-		db.Exec(`
-			INSERT INTO transactions (invoice_no, customer_name, total_amount, payment_method, status, created_at)
-			VALUES 
-			($1,$2,$3,$4,$5,$6), ($7,$8,$9,$10,$11,$12), ($13,$14,$15,$16,$17,$18), ($19,$20,$21,$22,$23,$24)
-		`, 
-		"INV-SEED-1", "Umum", 2500000, "Cash", "Selesai", "2026-01-15 10:00:00",
-		"INV-SEED-2", "Umum", 4500000, "Cash", "Selesai", "2026-02-05 14:00:00",
-		"INV-SEED-3", "Umum", 3500000, "Transfer", "Selesai", "2026-02-20 09:30:00",
-		"INV-SEED-4", "Umum", 5500000, "QRIS", "Selesai", "2026-03-01 11:00:00")
-		log.Println("Seeded default transaction data")
-	}
 
-	repo := transaction.NewRepository(db)
-	svc := transaction.NewService(repo, cfg.CustomerURL, cfg.InventoryURL)
-	handler := transaction.NewHandler(svc)
-
-	mux := http.NewServeMux()
-	handler.RegisterRoutes(mux)
-
-	wrapped := middleware.Logging(middleware.CORS(mux))
+	wrapped := transaction.Init(db, cfg.CustomerURL, cfg.InventoryURL, cfg.JWTSecret)
 
 	log.Printf("Transaction Service running on %s", cfg.Addr())
 	if err := http.ListenAndServe(cfg.Addr(), wrapped); err != nil {

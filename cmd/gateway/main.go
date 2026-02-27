@@ -28,70 +28,7 @@ func main() {
 		{PathPrefix: "/api/dashboard", TargetURL: cfg.FinanceURL},
 	}
 
-	proxy := gateway.NewProxy(routes)
-
-	// Middleware chain: Logging → CORS → Auth check → Proxy
-	authMiddleware := middleware.Auth(cfg.JWTSecret)
-
-	// Skip auth for login endpoint
-	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// Public routes (no auth needed)
-		if r.URL.Path == "/api/auth/login" || r.Method == http.MethodOptions {
-			proxy.Handler().ServeHTTP(w, r)
-			return
-		}
-
-		// Authenticate first
-		authMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			path := r.URL.Path
-			method := r.Method
-			role := strings.ToUpper(middleware.GetRole(r))
-
-			// 1. Finance & Dashboard: Admin or Kasir (Read-only)
-			if strings.HasPrefix(path, "/api/expenses") || 
-			   strings.HasPrefix(path, "/api/reports") || 
-			   strings.HasPrefix(path, "/api/dashboard") {
-				if method == http.MethodGet {
-					if role != "ADMIN" && role != "KASIR" {
-						response.Forbidden(w, "Akses dashboard/keuangan hanya untuk Admin atau Kasir")
-						return
-					}
-				} else {
-					if role != "ADMIN" {
-						response.Forbidden(w, "Aksi ini hanya dapat dilakukan oleh Admin")
-						return
-					}
-				}
-			}
-
-			// 2. Mechanics Management: Admin only for modifications, Admin/Kasir for list
-			if strings.HasPrefix(path, "/api/mechanics") {
-				if method != http.MethodGet {
-					if role != "ADMIN" {
-						response.Forbidden(w, "Aksi ini hanya dapat dilakukan oleh Admin")
-						return
-					}
-				}
-			}
-
-			// 3. Inventory & Customer CRUD: Admin or Kasir only
-			if (strings.HasPrefix(path, "/api/products") || 
-				strings.HasPrefix(path, "/api/services") || 
-				strings.HasPrefix(path, "/api/customers") ||
-				strings.HasPrefix(path, "/api/transactions")) && 
-				method != http.MethodGet {
-				if role != "ADMIN" && role != "KASIR" {
-					response.Forbidden(w, "Aksi ini hanya dapat dilakukan oleh Admin atau Kasir")
-					return
-				}
-			}
-
-			// Pass through to proxy
-			proxy.Handler().ServeHTTP(w, r)
-		})).ServeHTTP(w, r)
-	})
-
-	wrapped := middleware.Logging(middleware.CORS(handler))
+	wrapped := gateway.Init(routes, nil, cfg.JWTSecret)
 
 	log.Printf("API Gateway running on %s", cfg.Addr())
 	log.Printf("Routes:")
