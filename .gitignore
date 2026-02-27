@@ -1,0 +1,10 @@
+.env
+*.exe
+dns_debug.go
+dns_test.go
+auth.exe
+customer.exe
+finance.exe
+gateway.exe
+inventory.exe
+transaction.exe
